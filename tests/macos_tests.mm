@@ -97,6 +97,19 @@ void sessions()
 {
     Settings settings;
     auto* session = [VNInputInputSession new]; auto* a = [TestClient new]; auto* b = [TestClient new];
+    auto* identifier = [TestClient new];
+    Settings identifierSettings; identifierSettings.inputMethod = InputMethod::Vni;
+    [session activate:client(identifier) settings:identifierSettings];
+    type(session, identifier, @"nguyenthaoht2");
+    equal(identifier.text, @"nguyenthaoht2", "username stays literal while editing");
+    [session commitForClient:client(identifier)];
+    equal(identifier.text, @"nguyenthaoht2", "focus commit preserves username and digit");
+    auto* camel = [TestClient new];
+    [session activate:client(camel) settings:identifierSettings];
+    type(session, camel, @"Ket1Cha");
+    equal(camel.text, @"KétCha", "inline CamelCase preserves accent when next vowel arrives");
+    type(session, camel, @"t ");
+    equal(camel.text, @"KétChat ", "inline CamelCase commits each segment once");
     [session activate:client(a) settings:settings];
     type(session, a, @"tiees"); equal(a.text, @"tiế", "tone before coda");
     type(session, a, @"n"); equal(a.text, @"tiến", "tone survives n");
@@ -118,6 +131,16 @@ void sessions()
         type(session, c, @"ass "); type(session, c, @"tieesng"); [session deactivate:client(c)];
         equal(c.text, @"as tiếng", "new context recovers escaped state");
     }
+    auto* secure = [TestClient new]; [session activate:client(secure) settings:settings];
+    type(session, secure, @"tiee");
+    for (NSString* text in @[@"n", @"g", @"s"]) {
+        const auto outcome = [session handleEvent:key(text) client:client(secure) secureInput:YES];
+        check(!outcome.consumed && !outcome.toggle, "secure input passes keys through");
+        [secure insertText:text replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
+    }
+    equal(secure.text, @"tiêngs", "secure input stops transforming");
+    type(session, secure, @" vieejt"); equal(secure.text, @"tiêngs việt", "typing resumes after secure input");
+    [session deactivate:client(secure)];
     auto* c = [TestClient new]; [session activate:client(c) settings:settings];
     type(session, c, @"tieengs");
     check([session handleEvent:key(@"", kVK_Delete) client:client(c)].consumed, "Backspace handled");
@@ -168,6 +191,8 @@ void sessions()
     type(session, c, @"tie6ng1 ");
     equal(c.text, @"tiếng ", "terminal VNI converts before commit");
     check(c.commits == 2, "terminal VNI does not send raw keys to PTY");
+    type(session, c, @"Ket1Chat ");
+    equal(c.text, @"tiếng KétChat ", "terminal CamelCase keeps earlier segment through preedit commits");
     [session close];
     c = [TestClient new]; [session activate:client(c) settings:Settings{}];
     type(session, c, @"tie"); c.selection = NSMakeRange(0, 0);

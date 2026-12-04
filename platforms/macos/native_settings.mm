@@ -1,4 +1,5 @@
 #include "native_settings.hpp"
+#include "diagnostics.hpp"
 #import <Carbon/Carbon.h>
 #include <array>
 
@@ -140,6 +141,7 @@ std::optional<Settings> readSettings(NSString* path, NSString** error)
 @implementation VNInputConfiguration {
     vninput::Settings _saved;
     std::optional<bool> _enabledOverride;
+    BOOL _reportedInvalidSettings;
 }
 + (instancetype)shared
 {
@@ -170,6 +172,13 @@ std::optional<Settings> readSettings(NSString* path, NSString** error)
 - (void)reloadResetOverride:(BOOL)resetOverride
 {
     const auto settings = vninput::macos::readSettings([NSString stringWithUTF8String:vninput::macos::settingsPath().c_str()]);
+    if (!settings && !_reportedInvalidSettings) {
+        vninput::macos::recordDiagnostic(@"settings_unreadable");
+        _reportedInvalidSettings = YES;
+    } else if (settings && _reportedInvalidSettings) {
+        vninput::macos::recordDiagnostic(@"settings_recovered");
+        _reportedInvalidSettings = NO;
+    }
     // A partial/corrupt file cannot turn off a working input session.
     if (settings && (*settings != _saved || (resetOverride && _enabledOverride))) {
         _saved = *settings; _enabledOverride.reset(); [self changed];

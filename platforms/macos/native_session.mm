@@ -1,4 +1,5 @@
 #include "native_session.hpp"
+#include "diagnostics.hpp"
 
 using namespace vninput;
 using namespace vninput::macos;
@@ -29,11 +30,18 @@ using namespace vninput::macos;
 - (BOOL)inlineStillMatches
 {
     if (!_inlineText.length) return YES;
+    DiagnosticClientCall call("validate_inline_context");
     const NSRange selection = [_client selectedRange];
     if (selection.location == NSNotFound || selection.length ||
-        selection.location != NSMaxRange(_inlineRange)) return NO;
+        selection.location != NSMaxRange(_inlineRange)) {
+        recordDiagnostic(@"inline_context_lost", @{@"reason": selection.location == NSNotFound
+            ? @"selection_unavailable" : @"selection_changed"});
+        return NO;
+    }
     NSAttributedString* actual = [_client attributedSubstringFromRange:_inlineRange];
-    return actual && [actual.string isEqualToString:_inlineText];
+    const bool matches = actual && [actual.string isEqualToString:_inlineText];
+    if (!matches) recordDiagnostic(@"inline_context_lost", @{@"reason": actual ? @"document_changed" : @"document_unavailable"});
+    return matches;
 }
 - (BOOL)applyInline:(const Composition&)composition
 {
@@ -49,7 +57,7 @@ using namespace vninput::macos;
     }
     NSString* replacement = [committed stringByAppendingString:next];
     const NSRange selection = _inlineText.length ? _inlineRange : [_client selectedRange];
-    if (selection.location == NSNotFound) return NO;
+    if (selection.location == NSNotFound) { recordClientFailure(@"inline_selection_unavailable"); return NO; }
     // A new word replaces the current selection. Later edits replace only
     // the exact word VNInput last inserted, without marked text or backspaces.
     [_client insertText:replacement replacementRange:_inlineText.length ? selection : NSMakeRange(NSNotFound, NSNotFound)];
@@ -62,6 +70,7 @@ using namespace vninput::macos;
 {
     if (!_client) { _engine->reset(); _markedText = @""; [self clearInline]; return NO; }
     @try {
+        DiagnosticClientCall call("apply_composition");
         if (_inlineText.length || (_supportsDocumentReplacement &&
             [_client selectedRange].location != NSNotFound && !_markedText.length))
             return [self applyInline:composition];
@@ -84,6 +93,7 @@ using namespace vninput::macos;
         }
         return YES;
     } @catch (NSException*) {
+        recordClientFailure(@"apply_composition");
         // A dead client must not poison this engine or a later input context.
         // Never log text/exception descriptions: they can contain user input.
         _engine->reset(); _markedText = @""; [self clearInline]; _client = nil;
@@ -92,6 +102,7 @@ using namespace vninput::macos;
 }
 - (void)activate:(id<IMKTextInput>)client settings:(const Settings&)settings
 {
+    DiagnosticClientCall call("activate_session");
     [self activate:client settings:settings
         applicationID:NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier];
 }
@@ -115,6 +126,13 @@ using namespace vninput::macos;
     [self apply:_engine->flush()];
     _settings = settings;
 }
+- (EventOutcome)handleEvent:(NSEvent*)event client:(id<IMKTextInput>)client secureInput:(BOOL)secureInput
+{
+    if (!secureInput) return [self handleEvent:event client:client];
+    // Finish the pending word first so it cannot merge with what follows.
+    [self commitForClient:_client];
+    return {};
+}
 - (EventOutcome)handleEvent:(NSEvent*)event client:(id<IMKTextInput>)client
 {
     if (!event || !client) { [self commitForClient:_client]; return {}; }
@@ -127,6 +145,7 @@ using namespace vninput::macos;
             _engine->reset(); [self clearInline];
         }
     } @catch (NSException*) {
+        recordClientFailure(@"check_context");
         _engine->reset(); [self clearInline];
     }
     if (const auto shortcut = parseShortcut(_settings.toggleShortcut); shortcut && matchesShortcut(event, *shortcut)) {

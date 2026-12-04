@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
+#include "secure_input.hpp"
 #include <cstdio>
 #include <string_view>
 
@@ -54,12 +55,17 @@ int main(int argc, const char* argv[])
             NSImage* icon = iconURL ? [[NSImage alloc] initWithContentsOfURL:iconURL] : nil;
             [found addObject:@{@"id": identifier ? identifier : @"", @"enabled": @([(__bridge NSNumber*)TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled) boolValue]),
                 @"selected": @([(__bridge NSNumber*)TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelected) boolValue]),
+                @"selectCapable": @([(__bridge NSNumber*)TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable) boolValue]),
+                @"asciiCapable": @([(__bridge NSNumber*)TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable) boolValue]),
                 @"iconPath": iconURL.path ? iconURL.path : @"", @"iconWidthPoints": @(icon.size.width), @"iconHeightPoints": @(icon.size.height)}];
         }
         if (sources) CFRelease(sources);
         TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
         NSString* currentID = current ? (__bridge NSString*)TISGetInputSourceProperty(current, kTISPropertyInputSourceID) : @"";
-        NSData* json = [NSJSONSerialization dataWithJSONObject:@{@"registered": @(found.count > 0), @"sources": found, @"currentInputSource": currentID ? currentID : @""}
+        NSMutableDictionary* report = [@{@"registered": @(found.count > 0), @"sources": found,
+            @"secureEventInputEnabled": @(IsSecureEventInputEnabled() != 0), @"currentInputSource": currentID ? currentID : @""} mutableCopy];
+        [report addEntriesFromDictionary:vninput::macos::secureInputSessionHint()];
+        NSData* json = [NSJSONSerialization dataWithJSONObject:report
             options:NSJSONWritingPrettyPrinted error:nil];
         if (current) CFRelease(current);
         fwrite(json.bytes, 1, json.length, stdout); puts("");

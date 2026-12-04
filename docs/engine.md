@@ -34,6 +34,21 @@ thích hoàn toàn với bất kỳ bộ gõ nào khác.
 - Phím lặp thoát dấu cũng giữ phần còn lại của từ ở chế độ literal, trừ `ww`
   độc lập và `ooo` (để tiếp tục gõ `Windows`, `xoòng`). Trạng thái này kết thúc
   ở ranh giới từ/reset, không vô hiệu hoá engine cho những từ tiếp theo.
+- Chuỗi có nhiều cụm nguyên âm tách bởi phụ âm không phải một âm tiết tiếng
+  Việt: hiển thị lại phím gốc, giữ hoa/thường. Ví dụ VNI `nguyenthaoht2` giữ
+  nguyên, `2` không thành dấu huyền; `nguye6nthao` trả lại cả số `6`. VNI chuyển
+  sang literal tới ranh giới từ. Telex tiếp tục nhận cách thoát dấu chủ động
+  (`guitarr → guitar`, `WWindowws → Windows`); nếu không có cách thoát đó, chuỗi
+  không hợp lệ vẫn hiển thị/chốt phím gốc. Backspace xoá ký tự đang hiển thị.
+  Quy tắc này kiểm tra cấu trúc chuỗi, không nhận diện loại ô nhập, không dùng
+  từ điển hay đoán tên đăng nhập. Username một âm tiết như `thao2` vẫn có thể
+  được xử lý như tiếng Việt; dùng chế độ E trong trường hợp ấy.
+- Tên viết liền có chuyển từ chữ thường sang chữ hoa được tách thành các phần
+  nhập nội bộ: `Ket1Chat → KétChat`, `KetsChat → KétChat`. Phần trước được chốt
+  khi bắt đầu `C`, nên nguyên âm trong `Chat` không hoàn nguyên dấu của `Két`.
+  Phím dấu Telex viết hoa như `aS → á` vẫn được nhận là phím dấu. Backspace/Esc
+  chỉ chỉnh phần đang nhập; phần trước đã chốt được editor quản lý. Quy tắc
+  username áp dụng cho từng phần còn đang nhập, không suy đoán loại ô.
 
 ## Contract và vòng đời
 
@@ -70,7 +85,8 @@ preedit tới tối đa 256 ký tự phím gốc.
 - Có Gõ thử và adapter InputMethodKit thử nghiệm; TSF/Fcitx5 chưa triển khai.
   Kiểm thử core và mock client không chứng minh được độ ổn định khi đổi app/editor
   thật. Xem trạng thái xác minh tại [macos.md](macos.md).
-- Chưa có từ điển, kiểm tra chính tả hay tự hoàn nguyên từ tiếng Anh. Dùng Esc
+- Chưa có từ điển hay kiểm tra chính tả đầy đủ; hoàn nguyên chỉ dựa trên nhiều
+  cụm nguyên âm, không nhận biết mọi từ tiếng Anh hay ô tài khoản. Dùng Esc
   hoặc chuyển E khi cần giữ nguyên từ. Không cung cấp macro, gõ tắt hay bảng mã
   legacy (TCVN3/VNI Windows).
 - Không chỉnh lại từ đã commit khi Backspace vượt ranh giới; lúc đó host xoá

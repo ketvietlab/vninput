@@ -71,6 +71,7 @@ void words()
         {U"w", U"ư"}, {U"ww", U"w"}, {U"WWindowws", U"Windows"},
         {U"guitarr", U"guitar"}, {U"xoongf", U"xồng"}, {U"xooongf", U"xoòng"},
         {U"DDAWNG", U"ĐĂNG"}, {U"Dduwowngf", U"Đường"}, {U"ddAwng", U"đĂng"},
+        {U"aS", U"á"}, {U"aA", U"â"}, {U"dD", U"đ"},
     });
     cases(InputMethod::Vni, {
         {U"tie6ng1", U"tiếng"}, {U"Vie6t5", U"Việt"}, {U"d9u7o7ng2", U"đường"},
@@ -82,6 +83,59 @@ void words()
         {U"d99", U"d9"}, {U"cuu71", U"cứu"}, {U"thuo73", U"thuở"},
         {U"tuoi63", U"tuổi"}, {U"nguo72i", U"người"}, {U"lua85", U"luặ"},
     });
+}
+void joinedIdentifiers()
+{
+    cases(InputMethod::Vni, {
+        {U"nguyenthaoht2", U"nguyenthaoht2"},
+        {U"nguye6nthaoht2", U"nguye6nthaoht2"},
+        {U"NGUYE6NTHAOHT2", U"NGUYE6NTHAOHT2"},
+        {U"quye6n1", U"quyến"},
+    });
+    cases(InputMethod::Telex, {
+        {U"nguyenthaosht", U"nguyenthaosht"},
+        {U"nguyeenxthao", U"nguyeenxthao"},
+        {U"developer", U"developer"},
+    });
+    Settings settings; settings.inputMethod = InputMethod::Vni;
+    auto engine = makeEngine(settings);
+    type(*engine, U"nguyenthaoht2");
+    expectText(engine->process({Key::Backspace}).preedit, U"nguyenthaoht", "identifier Backspace removes digit");
+    expectText(type(*engine, U"2").preedit, U"nguyenthaoht2", "identifier digit stays literal after editing");
+    expectText(engine->process({Key::Space}).commit, U"nguyenthaoht2", "identifier remains intact at boundary");
+    expectText(type(*engine, U"tie6ng1").preedit, U"tiếng", "identifier mode ends at boundary");
+    engine->flush();
+    settings.inputMethod = InputMethod::Telex; engine->configure(settings);
+    type(*engine, U"nguyenthaoht");
+    const auto digit = engine->process({Key::Text, U"2"});
+    expectText(digit.commit, U"nguyenthaoht", "Telex commits literal username before digit");
+    require(!digit.consumed, "Telex forwards username digit unchanged");
+}
+void camelCaseSegments()
+{
+    for (const auto method : {InputMethod::Vni, InputMethod::Telex}) {
+        Settings settings; settings.inputMethod = method;
+        auto engine = makeEngine(settings);
+        expectText(type(*engine, method == InputMethod::Vni ? U"Ket1" : U"Kets").preedit,
+            U"Két", "accented CamelCase prefix");
+        auto result = engine->process({Key::Text, U"C"});
+        expectText(result.commit, U"Két", "uppercase boundary finalizes earlier accent");
+        expectText(result.preedit, U"C", "uppercase starts next segment");
+        expectText(type(*engine, U"ha").preedit, U"Cha", "new vowel cannot restore earlier segment");
+        expectText(engine->process({Key::Backspace}).preedit, U"Ch", "Backspace edits current segment");
+        expectText(type(*engine, U"at").preedit, U"Chat", "CamelCase suffix recovers after Backspace");
+        expectText(engine->flush().commit, U"Chat", "CamelCase suffix flush");
+        engine->reset();
+        std::u32string committed;
+        const std::u32string_view input = method == InputMethod::Vni ? U"Ket1Chat" : U"KetsChat";
+        for (const auto c : input) {
+            result = engine->process({Key::Text, {c}});
+            committed += result.commit;
+            if (!result.consumed) committed += c;
+        }
+        committed += engine->flush().commit;
+        expectText(committed, U"KétChat", "full CamelCase text has no raw modifier leak");
+    }
 }
 void optionsAndBoundaries()
 {
@@ -229,6 +283,6 @@ void fullStreamAndUnicodeTable()
 } // namespace
 int main()
 {
-    words(); optionsAndBoundaries(); editing(); boundedState(); fullStreamAndUnicodeTable();
+    words(); joinedIdentifiers(); camelCaseSegments(); optionsAndBoundaries(); editing(); boundedState(); fullStreamAndUnicodeTable();
     std::cout << "VNInput engine: " << checks << " checks passed\n";
 }

@@ -7,6 +7,17 @@ int main(int argc, const char* argv[])
     @autoreleasepool {
         if (argc != 2) return 2;
         NSBundle* bundle = [NSBundle bundleWithPath:[NSString stringWithUTF8String:argv[1]]];
+        NSString* expectedConnection = [bundle.bundleIdentifier stringByAppendingString:@"_Connection"];
+        if (![bundle.infoDictionary[@"InputMethodConnectionName"] isEqualToString:expectedConnection]) {
+            fprintf(stderr, "InputMethodConnectionName must match bundle ID plus _Connection.\n");
+            return 1;
+        }
+        // Any other value drops the ASCII-capable mark and greys the source
+        // out in password fields.
+        if (![bundle.infoDictionary[@"tsInputMethodCharacterRepertoireKey"] isEqual:@[@"Latn"]]) {
+            fprintf(stderr, "tsInputMethodCharacterRepertoireKey must be [Latn].\n");
+            return 1;
+        }
         NSString* name = bundle.infoDictionary[@"tsInputMethodIconFileKey"];
         if (![name isKindOfClass:NSString.class] || !name.length) return 1;
         NSString* path = [bundle.resourcePath stringByAppendingPathComponent:name];

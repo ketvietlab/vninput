@@ -91,17 +91,25 @@ public:
         if (!active_.enabled || (event.modifiers & shortcuts)) return finish();
         if (event.key == Key::Backspace) {
             if (letters_.empty()) return result;
+            if (shouldRestoreRaw()) restoreLiteral();
             eraseLast();
         } else if (event.key == Key::Escape) {
             if (!active_.restoreOnEscape || letters_.empty() || literal_) return finish();
-            const auto original = rawText();
-            clear();
-            for (const auto c : original) append(c);
-            literal_ = true;
+            restoreLiteral();
         } else if (event.key == Key::Text && event.text.size() == 1) {
             const auto c = event.text.front();
             const bool digit = active_.inputMethod == InputMethod::Vni && c >= U'0' && c <= U'9';
             if (!isLetter(c) && !digit) return finish();
+            // A lower-to-upper transition starts the next CamelCase segment.
+            // Finalize the earlier segment before its tone/shape history can
+            // be affected by vowels in the next one (Ket1Chat -> KétChat).
+            if (!literal_ && isUpper(c) && !letters_.empty() &&
+                isLetter(letters_.back().base) && !letters_.back().upper && !nucleus().empty()) {
+                if (!isUppercaseModifier(c)) {
+                    result.commit += render();
+                    clear();
+                }
+            }
             // Bound both visible text and history, including repeated mark changes.
             if (letters_.size() >= 64 || raw_.size() >= 256) {
                 result.commit += render();
@@ -114,6 +122,11 @@ public:
                 append(c);
             }
             relocateTone();
+            // A Vietnamese syllable has one contiguous vowel nucleus. A
+            // second separated group proves this token is not one syllable
+            // (e.g. a joined username). Preserve physical keys, including VNI
+            // digits, rather than applying marks to the last part of it.
+            if (active_.inputMethod == InputMethod::Vni && shouldRestoreRaw()) restoreLiteral();
         } else {
             return finish();
         }
@@ -136,8 +149,9 @@ private:
     std::vector<Letter> letters_;
     std::vector<RawKey> raw_;
     bool literal_ = false;
+    bool escapedModifier_ = false;
 
-    void clear() { letters_.clear(); raw_.clear(); literal_ = false; }
+    void clear() { letters_.clear(); raw_.clear(); literal_ = false; escapedModifier_ = false; }
     void append(char32_t c)
     {
         raw_.push_back({c, {letters_.size()}, false});
@@ -148,6 +162,28 @@ private:
         std::u32string value;
         for (const auto& key : raw_) value += key.text;
         return value;
+    }
+    void restoreLiteral()
+    {
+        const auto original = rawText();
+        clear();
+        for (const auto c : original) append(c);
+        literal_ = true;
+    }
+    bool hasMultipleVowelGroups() const
+    {
+        unsigned groups = 0;
+        bool inVowels = false;
+        for (const auto& letter : letters_) {
+            const bool vowel = isVowel(letter.base);
+            if (vowel && !inVowels && ++groups > 1) return true;
+            inVowels = vowel;
+        }
+        return false;
+    }
+    bool shouldRestoreRaw() const
+    {
+        return !literal_ && !escapedModifier_ && hasMultipleVowelGroups();
     }
     // The last contiguous vowel group. u in qu and i in gi are glides when
     // another vowel follows; the i in gi/gìn remains a vowel.
@@ -166,6 +202,22 @@ private:
     bool canModify(const std::vector<std::size_t>& group) const
     {
         return !group.empty() && (active_.freeTone || group.back() + 1 == letters_.size());
+    }
+    bool isUppercaseModifier(char32_t c) const
+    {
+        if (active_.inputMethod != InputMethod::Telex) return false;
+        const auto key = lower(c);
+        const auto group = nucleus();
+        if (std::u32string_view(U"zsfrxj").find(key) != std::u32string_view::npos)
+            return canModify(group);
+        if (key == U'd') return letters_.back().base == U'd';
+        if (std::u32string_view(U"aeo").find(key) != std::u32string_view::npos)
+            return letters_.back().base == key;
+        if (key == U'w' && canModify(group))
+            for (const auto index : group)
+                if (std::u32string_view(U"aou").find(letters_[index].base) != std::u32string_view::npos)
+                    return true;
+        return false;
     }
     std::vector<Letter> effectiveLetters() const
     {
@@ -248,6 +300,9 @@ private:
                 return true;
             }
         }
+        // Explicit modifier escapes express a different spelling from the
+        // physical keys (ww -> w). Automatic raw restoration must respect it.
+        escapedModifier_ = true;
         if (targets.size() == 1 && letters_[targets[0]].standaloneW) {
             auto& letter = letters_[targets[0]];
             letter.base = U'w'; letter.shape = Shape::Plain; letter.tone = 0; letter.standaloneW = false;
@@ -312,6 +367,9 @@ private:
     }
     std::u32string render() const
     {
+        // Telex still processes explicit repeat escapes (guitarr -> guitar).
+        // Until one is used, an impossible syllable displays its original keys.
+        if (shouldRestoreRaw()) return rawText();
         std::u32string text;
         for (const auto& letter : effectiveLetters()) text += encode(letter);
         return text;

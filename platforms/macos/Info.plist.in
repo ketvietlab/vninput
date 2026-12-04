@@ -13,12 +13,15 @@
   <key>LSMinimumSystemVersion</key><string>@CMAKE_OSX_DEPLOYMENT_TARGET@</string>
   <key>LSBackgroundOnly</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>InputMethodConnectionName</key><string>VNInput_InputMethod_Connection</string>
+  <key>InputMethodConnectionName</key><string>vn.vninput.inputmethod.VNInput_Connection</string>
   <key>InputMethodServerControllerClass</key><string>VNInputInputController</string>
   <key>TISInputSourceID</key><string>vn.vninput.inputmethod.VNInput</string>
   <key>TISIntendedLanguage</key><string>vi</string>
   <key>TISIconLabels</key><dict><key>Primary</key><string>V</string></dict>
-  <key>tsInputMethodCharacterRepertoireKey</key><array><string>vi</string></array>
+  <!-- ISO 15924 script codes. "Latn" is what makes macOS mark the source
+       ASCII-capable, so password fields keep it selectable; a value macOS does
+       not recognise (the old "vi") silently removes that mark. -->
+  <key>tsInputMethodCharacterRepertoireKey</key><array><string>Latn</string></array>
   <!-- The Input menu uses the image's logical size; the large app logo makes
        its menu row taller than the screen. Keep this asset at 16 x 16 points. -->
   <key>TISIconIsTemplate</key><true/>

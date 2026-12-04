@@ -14,6 +14,10 @@ struct EventOutcome { bool consumed = false; bool toggle = false; };
     applicationID:(NSString*)applicationID;
 - (void)configure:(const vninput::Settings&)settings;
 - (vninput::macos::EventOutcome)handleEvent:(NSEvent*)event client:(id<IMKTextInput>)client;
+// With secureInput set, every key reaches the client untouched: the source is
+// declared ASCII-capable and must behave as a plain layout in password fields.
+- (vninput::macos::EventOutcome)handleEvent:(NSEvent*)event client:(id<IMKTextInput>)client
+    secureInput:(BOOL)secureInput;
 - (void)commitForClient:(id<IMKTextInput>)client;
 - (void)deactivate:(id<IMKTextInput>)client;
 - (void)close;

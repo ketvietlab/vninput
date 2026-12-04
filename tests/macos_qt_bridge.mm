@@ -47,10 +47,13 @@ int main(int argc, char** argv)
         auto* bridge = [[QtClient alloc] initWithView:(__bridge id<NSTextInputClient>)(void*)edit.winId()];
         auto* session = [VNInputInputSession new];
         vninput::Settings settings;
-        const bool vni = argc > 1 && std::string(argv[1]) == "--vni";
+        const bool identifier = argc > 1 && std::string(argv[1]) == "--identifier";
+        const bool camel = argc > 1 && std::string(argv[1]) == "--camel";
+        const bool vni = identifier || camel || (argc > 1 && std::string(argv[1]) == "--vni");
         if (vni) settings.inputMethod = vninput::InputMethod::Vni;
         [session activate:(id<IMKTextInput>)bridge settings:settings];
-        for (char c : vni ? std::string("tie6ng1 ") : std::string("tieesng ")) {
+        const std::string input = identifier ? "nguyenthaoht2" : camel ? "Ket1Chat" : vni ? "tie6ng1 " : "tieesng ";
+        for (char c : input) {
             NSString* character = [NSString stringWithFormat:@"%c", c];
             NSEvent* event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
                 timestamp:0 windowNumber:0 context:nil characters:character charactersIgnoringModifiers:character
@@ -61,7 +64,9 @@ int main(int argc, char** argv)
             app.processEvents();
         }
         [session close];
-        const bool okay = edit.toPlainText() == QString::fromUtf8("tiếng ") &&
+        const auto expected = identifier ? QStringLiteral("nguyenthaoht2")
+            : camel ? QString::fromUtf8("KétChat") : QString::fromUtf8("tiếng ");
+        const bool okay = edit.toPlainText() == expected &&
             !edit.receivedPreedit && bridge.markedCalls == 0;
         printf("Qt bridge: text=%s preedit=%d markedCalls=%lu\n", edit.toPlainText().toUtf8().constData(),
             edit.receivedPreedit, static_cast<unsigned long>(bridge.markedCalls));
