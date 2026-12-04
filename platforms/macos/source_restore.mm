@@ -48,7 +48,9 @@ bool SourceRestorePolicy::observe(bool selected, bool secureInput, const std::st
 { (void)notification; dispatch_async(dispatch_get_main_queue(), ^{ [self evaluate]; }); }
 - (void)evaluate
 {
-    NSDictionary* filter = @{(__bridge NSString*)kTISPropertyBundleID: NSBundle.mainBundle.bundleIdentifier ?: @""};
+    NSString* bundleID = NSBundle.mainBundle.bundleIdentifier;
+    if (!bundleID) return;
+    NSDictionary* filter = @{(__bridge NSString*)kTISPropertyBundleID: bundleID};
     NSArray* sources = CFBridgingRelease(TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false));
     bool selected = false;
     for (id item in sources)
