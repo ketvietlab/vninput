@@ -255,19 +255,32 @@ Input đang bật, kể cả Terminal với Secure Keyboard Entry.
 - Khi `IsSecureEventInputEnabled()` bật, controller kết thúc từ đang gõ rồi
   trả mọi phím về client nguyên vẹn, kể cả phím tắt chuyển V/E. Nhãn vì vậy
   đúng với hành vi: trong ô mật khẩu VNInput gõ như bàn phím ABC.
-- Hệ quả: khi một app giữ Secure Input ở nền (bug Chromium ở trên), VNInput
-  vẫn được chọn nhưng gõ ra chữ không dấu ở mọi app cho tới khi app đó nhả.
-- `source_restore.mm` là lớp dự phòng nếu client vẫn ép sang nguồn khác: ghi
+- Hệ quả: ở app chỉ bật Secure Input mà không giới hạn nguồn (Terminal với
+  Secure Keyboard Entry), VNInput vẫn được chọn nhưng gõ ra chữ không dấu.
+- `source_restore.mm` xử lý lúc client vẫn ép sang nguồn khác: ghi
   nhớ lần VNInput mất chọn đúng lúc Secure Input bật và gọi
   `TISSelectInputSource` một lần khi Secure Input đã tắt. Không chọn lại nếu
   người dùng đã tự đổi nguồn. Log ghi `source_restore` với `reason` là
   `pending`, `selected` hoặc `rejected`.
 
-Đã kiểm thử: 5/5 test đạt (cấu hình `VNINPUT_BUILD_SETTINGS=OFF`), gồm test
-gõ thẳng khi Secure Input bật, logic chọn lại và giá trị khoá trong bundle.
-Chưa cài bản này và chưa nghiệm thu với Chrome thật. Chưa xác nhận Chrome giữ
-VNInput trong ô mật khẩu: `TISCreateASCIICapableInputSourceList()` trên máy
-thử chỉ trả về ABC khi VNInput chưa có nhãn, cần đo lại sau khi cài.
+Đo sau khi cài (2026-12-04, Chrome 158.0.8127.108, bản build từ `main`):
+
+- `--status` báo `asciiCapable: true` và VNInput có trong
+  `TISCreateASCIICapableInputSourceList()`.
+- Ô mật khẩu Chrome vẫn ép sang ABC, kể cả Chrome mới mở bằng hồ sơ tạm. Nhãn
+  ASCII-capable vì vậy chưa đủ để ở lại trong ô mật khẩu.
+- Cửa sổ thử gọi đúng hai lệnh của Chromium trên TSM document đang active:
+  chỉ đặt `kTSMDocumentEnabledInputSourcesPropertyTag` (danh sách có VNInput)
+  thì VNInput ở lại; chỉ bật Secure Input cũng ở lại; có cả hai thì bị ép
+  sang ABC. Trong cùng điều kiện, `VietnameseIM.VietnameseVNI` của Apple ở lại.
+- Chưa biết macOS phân biệt theo đâu (bộ gõ có input mode, hay bộ gõ của
+  Apple). Bundle thử có `ComponentInputModeDict` không chọn được bằng
+  `TISSelectInputSource` (-50) nên chưa có kết quả.
+- Lớp dự phòng hoạt động: log ghi `source_restore` `pending` rồi `selected`,
+  VNInput được chọn lại trong khoảng 0,3 giây sau khi Secure Input tắt.
+
+Test tự động: 5/5 đạt (cấu hình `VNINPUT_BUILD_SETTINGS=OFF`), gồm test gõ
+thẳng khi Secure Input bật, logic chọn lại và giá trị khoá trong bundle.
 
 ## Build và cài riêng adapter
 
