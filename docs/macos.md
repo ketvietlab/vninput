@@ -273,9 +273,13 @@ Input đang bật, kể cả Terminal với Secure Keyboard Entry.
   chỉ đặt `kTSMDocumentEnabledInputSourcesPropertyTag` (danh sách có VNInput)
   thì VNInput ở lại; chỉ bật Secure Input cũng ở lại; có cả hai thì bị ép
   sang ABC. Trong cùng điều kiện, `VietnameseIM.VietnameseVNI` của Apple ở lại.
-- Chưa biết macOS phân biệt theo đâu (bộ gõ có input mode, hay bộ gõ của
-  Apple). Bundle thử có `ComponentInputModeDict` không chọn được bằng
-  `TISSelectInputSource` (-50) nên chưa có kết quả.
+- Đã thử khai báo VNInput kiểu input mode (`ComponentInputModeDict`, một mode
+  `smUnicode` như của Apple) trên bản thật: cài, bật và chọn được, mode có
+  `asciiCapable=1`, nhưng cửa sổ thử vẫn bị ép sang ABC. Đã hoàn lại khai báo
+  không có mode. Khác biệt còn lại với bộ gõ Apple là nó nằm trong
+  `/System/Library/Input Methods` và chạy dạng app extension
+  (`VIM_Extension.appex`); chưa có cách nào đã kiểm chứng để bộ gõ bên thứ ba
+  ở lại trong ô mật khẩu của Chrome.
 - Lớp dự phòng hoạt động: log ghi `source_restore` `pending` rồi `selected`,
   VNInput được chọn lại trong khoảng 0,3 giây sau khi Secure Input tắt.
 
